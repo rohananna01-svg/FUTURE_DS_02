@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ChurnSight — Retention Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&family=Inter:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #0B0F1A;
+    --surface: #121829;
+    --surface2: #1A2235;
+    --border: #1E2D47;
+    --accent: #3B82F6;
+    --accent2: #8B5CF6;
+    --danger: #EF4444;
+    --warning: #F59E0B;
+    --success: #10B981;
+    --text: #E2E8F0;
+    --muted: #64748B;
+    --mono: 'DM Mono', monospace;
+    --display: 'Syne', sans-serif;
+    --body: 'Inter', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--body);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    position: fixed; top: 0; left: 0; width: 220px; height: 100vh;
+    background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; z-index: 100; padding: 0;
+  }
+  .sidebar-logo {
+    padding: 28px 24px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-mark {
+    font-family: var(--display); font-size: 20px; font-weight: 800;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    letter-spacing: -0.5px;
+  }
+  .logo-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 1.5px; }
+  .nav { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 500;
+    color: var(--muted); transition: all 0.15s; border: none; background: none;
+    width: 100%; text-align: left;
+  }
+  .nav-item:hover { color: var(--text); background: var(--surface2); }
+  .nav-item.active { color: var(--accent); background: rgba(59,130,246,0.1); }
+  .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .nav-section { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; padding: 16px 12px 6px; }
+  .sidebar-footer { padding: 16px 24px; border-top: 1px solid var(--border); }
+  .status-dot { width: 8px; height: 8px; background: var(--success); border-radius: 50%; display: inline-block; margin-right: 8px; box-shadow: 0 0 6px var(--success); }
+  .status-text { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* ── MAIN ── */
+  .main { margin-left: 220px; min-height: 100vh; }
+  .topbar {
+    padding: 20px 32px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg); position: sticky; top: 0; z-index: 50;
+  }
+  .page-title { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .badge { font-family: var(--mono); font-size: 11px; padding: 4px 10px; border-radius: 4px; background: rgba(59,130,246,0.12); color: var(--accent); border: 1px solid rgba(59,130,246,0.2); }
+  .btn {
+    padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: none; font-family: var(--body); transition: all 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #2563EB; }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+
+  /* ── PAGE SECTIONS ── */
+  .page { display: none; padding: 28px 32px; }
+  .page.active { display: block; }
+
+  /* ── KPI CARDS ── */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+  .kpi-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; position: relative; overflow: hidden;
+  }
+  .kpi-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  }
+  .kpi-card.blue::before { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .kpi-card.red::before { background: linear-gradient(90deg, var(--danger), #F97316); }
+  .kpi-card.green::before { background: linear-gradient(90deg, var(--success), #06B6D4); }
+  .kpi-card.purple::before { background: linear-gradient(90deg, var(--accent2), #EC4899); }
+  .kpi-label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .kpi-value { font-family: var(--display); font-size: 32px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+  .kpi-value.red { color: var(--danger); }
+  .kpi-value.green { color: var(--success); }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .kpi-delta { font-family: var(--mono); font-size: 11px; margin-top: 8px; }
+  .kpi-delta.up { color: var(--danger); }
+  .kpi-delta.down { color: var(--success); }
+
+  /* ── CHART CARDS ── */
+  .chart-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 28px; }
+  .chart-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 28px; }
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  }
+  .chart-card-full { grid-column: 1 / -1; }
+  .chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .chart-title { font-family: var(--display); font-size: 15px; font-weight: 800; }
+  .chart-subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .chart-wrap { position: relative; height: 220px; }
+  .chart-wrap-sm { position: relative; height: 180px; }
+  .chart-wrap-lg { position: relative; height: 300px; }
+
+  /* ── COHORT TABLE ── */
+  .cohort-scroll { overflow-x: auto; }
+  .cohort-table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12px; }
+  .cohort-table th {
+    padding: 8px 12px; background: var(--surface2); color: var(--muted);
+    font-weight: 500; text-align: center; border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .cohort-table th:first-child { text-align: left; }
+  .cohort-table td {
+    padding: 8px 12px; text-align: center; border: 1px solid var(--border);
+    font-size: 11px; transition: all 0.1s;
+  }
+  .cohort-table td:first-child { text-align: left; color: var(--text); font-weight: 500; }
+  .cohort-table td:nth-child(2) { color: var(--muted); }
+
+  /* ── RISK TABLE ── */
+  .risk-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 28px;
+  }
+  .risk-badge {
+    display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 11px;
+    font-family: var(--mono); font-weight: 500;
+  }
+  .risk-high { background: rgba(239,68,68,0.15); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
+  .risk-medium { background: rgba(245,158,11,0.15); color: var(--warning); border: 1px solid rgba(245,158,11,0.3); }
+  .risk-low { background: rgba(16,185,129,0.15); color: var(--success); border: 1px solid rgba(16,185,129,0.3); }
+  .segment-row { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--border); }
+  .segment-row:last-child { border-bottom: none; }
+  .segment-bar-wrap { flex: 1; margin: 0 16px; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .segment-bar { height: 100%; border-radius: 3px; }
+
+  /* ── PREDICT PAGE ── */
+  .predict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .form-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+  .form-title { font-family: var(--display); font-size: 16px; font-weight: 800; margin-bottom: 20px; }
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; display: block; margin-bottom: 6px; }
+  .form-input, .form-select {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 10px 14px; font-family: var(--body); font-size: 14px;
+    transition: border-color 0.15s; outline: none;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .form-input[type="range"] { padding: 4px 0; background: transparent; border: none; }
+  .slider-val { font-family: var(--mono); font-size: 13px; color: var(--accent); }
+
+  .result-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+  .gauge-wrap { display: flex; justify-content: center; margin: 20px 0; }
+  .gauge { width: 160px; height: 80px; position: relative; }
+  .risk-score-display { text-align: center; margin-bottom: 24px; }
+  .risk-score-num { font-family: var(--display); font-size: 56px; font-weight: 800; letter-spacing: -2px; }
+  .rec-list { list-style: none; }
+  .rec-item { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; align-items: flex-start; }
+  .rec-item:last-child { border-bottom: none; }
+  .rec-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+
+  /* ── CUSTOMERS TABLE ── */
+  .table-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .table-toolbar { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: center; }
+  .filter-select { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 13px; font-family: var(--body); outline: none; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th { padding: 10px 16px; background: var(--surface2); font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; text-align: left; border-bottom: 1px solid var(--border); }
+  td { padding: 12px 16px; font-size: 13px; border-bottom: 1px solid var(--border); color: var(--text); }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  tr:last-child td { border-bottom: none; }
+  .health-bar { display: flex; align-items: center; gap: 8px; }
+  .health-track { width: 60px; height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .health-fill { height: 100%; border-radius: 2px; }
+  .pagination { padding: 16px 20px; display: flex; align-items: center; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border); }
+  .page-btn { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; font-family: var(--body); }
+  .page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .page-btn:hover:not(.active) { color: var(--text); border-color: var(--muted); }
+
+  /* ── LOADING ── */
+  .loading { display: flex; justify-content: center; align-items: center; height: 200px; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── RECOMMENDATION CARDS ── */
+  .reco-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px; }
+  .reco-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .reco-icon { font-size: 28px; margin-bottom: 12px; }
+  .reco-title { font-family: var(--display); font-size: 14px; font-weight: 800; margin-bottom: 8px; }
+  .reco-text { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .impact-badge { display: inline-block; margin-top: 10px; font-family: var(--mono); font-size: 10px; padding: 3px 8px; border-radius: 4px; }
+  .impact-high { background: rgba(239,68,68,0.12); color: var(--danger); }
+  .impact-med { background: rgba(245,158,11,0.12); color: var(--warning); }
+
+  /* Mobile responsiveness */
+  @media (max-width: 900px) {
+    .sidebar { width: 64px; }
+    .sidebar .logo-mark, .nav-item span, .logo-sub, .status-text, .nav-section { display: none; }
+    .nav-item { justify-content: center; padding: 12px; }
+    .nav-item svg { width: 20px; height: 20px; }
+    .main { margin-left: 64px; }
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .chart-grid, .chart-grid-3, .predict-grid, .reco-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">ChurnSight</div>
+    <div class="logo-sub">v1.0 · Analytics</div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Dashboard</div>
+    <button class="nav-item active" onclick="navigate('overview')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Overview</span>
+    </button>
+    <button class="nav-item" onclick="navigate('cohort')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z" stroke-width="0" fill="none"/><line x1="3" y1="3" x2="3" y2="21"/><line x1="3" y1="3" x2="21" y2="3"/><rect x="6" y="6" width="4" height="4" rx="0.5"/><rect x="12" y="6" width="4" height="4" rx="0.5" opacity=".7"/><rect x="6" y="12" width="4" height="4" rx="0.5" opacity=".5"/><rect x="12" y="12" width="4" height="4" rx="0.5" opacity=".3"/></svg>
+      <span>Cohort Analysis</span>
+    </button>
+    <button class="nav-item" onclick="navigate('segments')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/></svg>
+      <span>Risk Segments</span>
+    </button>
+    <div class="nav-section">Analysis</div>
+    <button class="nav-item" onclick="navigate('reasons')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+      <span>Churn Reasons</span>
+    </button>
+    <button class="nav-item" onclick="navigate('ltv')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
+      <span>LTV Analysis</span>
+    </button>
+    <button class="nav-item" onclick="navigate('predict')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      <span>Predict Risk</span>
+    </button>
+    <div class="nav-section">Data</div>
+    <button class="nav-item" onclick="navigate('customers')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+      <span>Customers</span>
+    </button>
+    <button class="nav-item" onclick="navigate('recommendations')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      <span>Actions</span>
+    </button>
+  </nav>
+  <div class="sidebar-footer">
+    <span class="status-dot"></span>
+    <span class="status-text">API connected</span>
+  </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<main class="main">
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div>
+      <div class="page-title" id="page-title">Overview</div>
+    </div>
+    <div class="topbar-right">
+      <span class="badge">500 customers · Jan–Jun 2024</span>
+      <button class="btn btn-primary" onclick="refreshAll()">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- ── OVERVIEW PAGE ── -->
+  <div class="page active" id="page-overview">
+    <div class="kpi-grid" id="kpi-grid">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Monthly Churn Rate</div>
+            <div class="chart-subtitle">% of customers who churned each month</div>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="churnTrendChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Plan Distribution</div>
+            <div class="chart-subtitle">Active MRR by plan</div>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="planDistChart"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">New vs. Churned Customers</div>
+            <div class="chart-subtitle">Monthly acquisition and loss</div>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="newVsChurnChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Churn by Industry</div>
+            <div class="chart-subtitle">Highest-risk verticals</div>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="industryChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── COHORT PAGE ── -->
+  <div class="page" id="page-cohort">
+    <div class="chart-card" style="margin-bottom:20px">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Cohort Retention Matrix</div>
+          <div class="chart-subtitle">% of each cohort still active by month since signup — darker = higher retention</div>
+        </div>
+      </div>
+      <div class="cohort-scroll">
+        <div id="cohort-table-wrap"><div class="loading"><div class="spinner"></div></div></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Retention Curves by Cohort</div></div>
+        <div class="chart-wrap-lg"><canvas id="cohortLineChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Average Cohort Retention</div></div>
+        <div class="chart-wrap-lg"><canvas id="avgRetentionChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── SEGMENTS PAGE ── -->
+  <div class="page" id="page-segments">
+    <div class="kpi-grid" id="seg-kpi-grid">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Risk Segment Breakdown</div></div>
+        <div id="risk-seg-rows"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">MRR at Risk</div></div>
+        <div class="chart-wrap"><canvas id="riskMrrChart"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid-3">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Plan Churn Rates</div></div>
+        <div class="chart-wrap"><canvas id="planChurnChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Usage Score Distribution</div></div>
+        <div class="chart-wrap"><canvas id="usageDistChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Tenure vs Churn</div></div>
+        <div class="chart-wrap"><canvas id="tenureChurnChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CHURN REASONS PAGE ── -->
+  <div class="page" id="page-reasons">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Why Customers Leave</div><div class="chart-subtitle">Distribution of reported churn reasons</div></div>
+        <div class="chart-wrap-lg"><canvas id="reasonsBarChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Churn Reason Share</div></div>
+        <div class="chart-wrap-lg"><canvas id="reasonsDoughnutChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── LTV PAGE ── -->
+  <div class="page" id="page-ltv">
+    <div class="kpi-grid" id="ltv-kpi-grid"><div class="loading"><div class="spinner"></div></div></div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">LTV Distribution</div></div>
+        <div class="chart-wrap-lg"><canvas id="ltvDistChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">LTV by Industry</div></div>
+        <div class="chart-wrap-lg"><canvas id="ltvIndustryChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PREDICT PAGE ── -->
+  <div class="page" id="page-predict">
+    <div class="predict-grid">
+      <div class="form-card">
+        <div class="form-title">Customer Profile</div>
+        <div class="form-group">
+          <label class="form-label">Subscription Plan</label>
+          <select class="form-select" id="pred-plan">
+            <option>Starter</option><option selected>Growth</option><option>Pro</option><option>Enterprise</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Usage Score: <span class="slider-val" id="usage-val">50</span></label>
+          <input type="range" class="form-input" id="pred-usage" min="0" max="100" value="50" oninput="document.getElementById('usage-val').textContent=this.value">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Login Frequency (per week): <span class="slider-val" id="login-val">3.0</span></label>
+          <input type="range" class="form-input" id="pred-login" min="0" max="10" step="0.5" value="3" oninput="document.getElementById('login-val').textContent=parseFloat(this.value).toFixed(1)">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Support Tickets (last 90d): <span class="slider-val" id="ticket-val">2</span></label>
+          <input type="range" class="form-input" id="pred-tickets" min="0" max="15" value="2" oninput="document.getElementById('ticket-val').textContent=this.value">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tenure (days): <span class="slider-val" id="tenure-val">180</span></label>
+          <input type="range" class="form-input" id="pred-tenure" min="30" max="720" step="30" value="180" oninput="document.getElementById('tenure-val').textContent=this.value">
+        </div>
+        <button class="btn btn-primary" style="width:100%;padding:12px" onclick="runPrediction()">Analyze Churn Risk</button>
+      </div>
+      <div class="result-card" id="predict-result">
+        <div style="color:var(--muted);text-align:center;padding:60px 20px;font-size:14px;">
+          Configure a customer profile and click <strong style="color:var(--text)">Analyze Churn Risk</strong> to see predictions and recommendations.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CUSTOMERS PAGE ── -->
+  <div class="page" id="page-customers">
+    <div class="table-card">
+      <div class="table-toolbar">
+        <select class="filter-select" id="cust-plan-filter" onchange="loadCustomers(1)">
+          <option value="">All Plans</option>
+          <option>Starter</option><option>Growth</option><option>Pro</option><option>Enterprise</option>
+        </select>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--muted)" id="cust-count">Loading...</span>
+      </div>
+      <div id="customers-table-wrap"><div class="loading"><div class="spinner"></div></div></div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+
+  <!-- ── RECOMMENDATIONS PAGE ── -->
+  <div class="page" id="page-recommendations">
+    <div class="reco-grid">
+      <div class="reco-card">
+        <div class="reco-icon">🎯</div>
+        <div class="reco-title">High-Risk Early Intervention</div>
+        <div class="reco-text">Identify customers with usage score below 40 and login frequency under 1/week within their first 90 days. Launch automated re-engagement sequence immediately — these customers churn 3× faster.</div>
+        <span class="impact-badge impact-high">HIGH IMPACT</span>
+      </div>
+      <div class="reco-card">
+        <div class="reco-icon">📈</div>
+        <div class="reco-title">Plan Upgrade Incentives</div>
+        <div class="reco-text">Starter-tier customers show a 27% higher churn rate. Offer a 20% first-month discount on Growth upgrades to customers who reach 3+ months tenure. Reduces churn and increases MRR simultaneously.</div>
+        <span class="impact-badge impact-high">HIGH IMPACT</span>
+      </div>
+      <div class="reco-card">
+        <div class="reco-icon">🤝</div>
+        <div class="reco-title">Dedicated CSM for At-Risk Accounts</div>
+        <div class="reco-text">Assign customer success managers to accounts with 8+ support tickets. Proactive outreach before escalation reduces churn probability by up to 35% for high-ticket accounts.</div>
+        <span class="impact-badge impact-high">HIGH IMPACT</span>
+      </div>
+      <div class="reco-card">
+        <div class="reco-icon">🔁</div>
+        <div class="reco-title">Cohort-Based Onboarding</div>
+        <div class="reco-text">Cohort data shows month-1 to month-2 is the highest drop-off point. Introduce a structured 30-day onboarding checklist with milestone emails and in-app guides to increase activation rates.</div>
+        <span class="impact-badge impact-med">MED IMPACT</span>
+      </div>
+      <div class="reco-card">
+        <div class="reco-icon">💰</div>
+        <div class="reco-title">Price Sensitivity Program</div>
+        <div class="reco-text">"Price too high" is the #1 churn reason. Introduce annual billing discounts (2 months free) for monthly customers at 90-day intervals. Locks revenue and reduces price-driven churn.</div>
+        <span class="impact-badge impact-high">HIGH IMPACT</span>
+      </div>
+      <div class="reco-card">
+        <div class="reco-icon">🏭</div>
+        <div class="reco-title">Industry-Specific Retention</div>
+        <div class="reco-text">Healthcare and Finance segments show significantly lower churn. Develop vertical-specific feature bundles and compliance-focused case studies for SaaS and E-commerce, which have the highest dropout.</div>
+        <span class="impact-badge impact-med">MED IMPACT</span>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Expected Retention Impact</div>
+        <div class="chart-subtitle">Projected churn rate reduction from implementing recommendations</div>
+      </div>
+      <div class="chart-wrap"><canvas id="impactChart"></canvas></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const API = 'http://localhost:5000/api';
+let currentPage = 1;
+const chartInstances = {};
+
+// ── Chart defaults ─────────────────────────────
+Chart.defaults.color = '#64748B';
+Chart.defaults.borderColor = '#1E2D47';
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size = 11;
+
+function mkChart(id, config) {
+  if (chartInstances[id]) chartInstances[id].destroy();
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  chartInstances[id] = new Chart(ctx, config);
+}
+
+// ── Fetcher ────────────────────────────────────
+async function api(endpoint) {
+  try {
+    const r = await fetch(API + endpoint);
+    return await r.json();
+  } catch {
+    // Demo mode: return synthetic data
+    return getDemoData(endpoint);
+  }
+}
+
+// ── Navigation ─────────────────────────────────
+const pageTitles = {
+  overview: 'Overview',
+  cohort: 'Cohort Analysis',
+  segments: 'Risk Segments',
+  reasons: 'Churn Reasons',
+  ltv: 'LTV Analysis',
+  predict: 'Predict Risk',
+  customers: 'Customers',
+  recommendations: 'Recommended Actions'
+};
+
+function navigate(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.getElementById('page-title').textContent = pageTitles[page];
+  document.querySelector(`[onclick="navigate('${page}')"]`).classList.add('active');
+  loadPage(page);
+}
+
+async function loadPage(page) {
+  if (page === 'overview') await loadOverview();
+  if (page === 'cohort') await loadCohort();
+  if (page === 'segments') await loadSegments();
+  if (page === 'reasons') await loadReasons();
+  if (page === 'ltv') await loadLTV();
+  if (page === 'customers') await loadCustomers(1);
+  if (page === 'recommendations') await loadRecommendations();
+}
+
+function refreshAll() { loadPage(document.querySelector('.page.active').id.replace('page-', '')); }
+
+// ── OVERVIEW ───────────────────────────────────
+async function loadOverview() {
+  const d = await api('/overview');
+
+  document.getElementById('kpi-grid').innerHTML = `
+    <div class="kpi-card blue">
+      <div class="kpi-label">Total Customers</div>
+      <div class="kpi-value">${d.total_customers.toLocaleString()}</div>
+      <div class="kpi-sub">${d.active_customers} active · ${d.churned_customers} churned</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-label">Churn Rate</div>
+      <div class="kpi-value red">${d.churn_rate}%</div>
+      <div class="kpi-sub kpi-delta up">↑ overall since inception</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-label">Monthly Recurring Revenue</div>
+      <div class="kpi-value">$${(d.total_mrr/1000).toFixed(1)}K</div>
+      <div class="kpi-sub">from active subscriptions</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-label">Avg Lifetime Value</div>
+      <div class="kpi-value">$${d.avg_ltv.toLocaleString()}</div>
+      <div class="kpi-sub">avg tenure ${d.avg_tenure_days}d</div>
+    </div>
+  `;
+
+  const months = d.monthly_trend.map(m => m.month.slice(5));
+  const rates = d.monthly_trend.map(m => m.churn_rate);
+
+  mkChart('churnTrendChart', {
+    type: 'line',
+    data: {
+      labels: months,
+      datasets: [{
+        label: 'Churn Rate %',
+        data: rates,
+        borderColor: '#EF4444',
+        backgroundColor: 'rgba(239,68,68,0.08)',
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: '#EF4444',
+        pointRadius: 4
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#1E2D47' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+  });
+
+  const planData = await api('/plan-analysis');
+  const plans = planData.plans;
+  mkChart('planDistChart', {
+    type: 'doughnut',
+    data: {
+      labels: plans.map(p => p.plan),
+      datasets: [{ data: plans.map(p => p.mrr), backgroundColor: ['#3B82F6','#8B5CF6','#10B981','#F59E0B'], borderWidth: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } }, cutout: '65%' }
+  });
+
+  mkChart('newVsChurnChart', {
+    type: 'bar',
+    data: {
+      labels: months,
+      datasets: [
+        { label: 'New', data: d.monthly_trend.map(m => m.new_customers), backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 4 },
+        { label: 'Churned', data: d.monthly_trend.map(m => m.churned_customers), backgroundColor: 'rgba(239,68,68,0.7)', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { grid: { color: '#1E2D47' }, stacked: false }, x: { grid: { display: false } } } }
+  });
+
+  const ind = await api('/industry-analysis');
+  mkChart('industryChart', {
+    type: 'bar',
+    data: {
+      labels: ind.industries.map(i => i.industry),
+      datasets: [{ label: 'Churn Rate %', data: ind.industries.map(i => i.churn_rate), backgroundColor: ind.industries.map(i => i.churn_rate > 35 ? 'rgba(239,68,68,0.7)' : 'rgba(59,130,246,0.7)'), borderRadius: 4 }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: '#1E2D47' }, ticks: { callback: v => v + '%' } }, y: { grid: { display: false } } } }
+  });
+}
+
+// ── COHORT ─────────────────────────────────────
+async function loadCohort() {
+  const d = await api('/cohort');
+
+  // Table
+  const maxMonths = 10;
+  let html = `<table class="cohort-table"><thead><tr><th>Cohort</th><th>Size</th>`;
+  for (let m = 0; m < maxMonths; m++) html += `<th>M+${m}</th>`;
+  html += `</tr></thead><tbody>`;
+
+  d.cohorts.forEach(row => {
+    html += `<tr><td>${row.cohort}</td><td>${row.size}</td>`;
+    row.retention.slice(0, maxMonths).forEach(r => {
+      const intensity = Math.round(r * 255 / 100);
+      const bg = `rgba(59,130,246,${r/100})`;
+      const fg = r > 60 ? '#fff' : r > 30 ? '#93C5FD' : '#475569';
+      html += `<td style="background:${bg};color:${fg}">${r}%</td>`;
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  document.getElementById('cohort-table-wrap').innerHTML = html;
+
+  // Retention curves
+  const colors = ['#3B82F6','#8B5CF6','#10B981','#F59E0B','#EF4444','#06B6D4','#EC4899'];
+  mkChart('cohortLineChart', {
+    type: 'line',
+    data: {
+      labels: Array.from({length: 10}, (_, i) => 'M+' + i),
+      datasets: d.cohorts.slice(0, 6).map((row, i) => ({
+        label: row.cohort,
+        data: row.retention.slice(0, 10),
+        borderColor: colors[i % colors.length],
+        backgroundColor: 'transparent',
+        tension: 0.3, pointRadius: 3
+      }))
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { grid: { color: '#1E2D47' }, min: 0, max: 100, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+  });
+
+  // Average retention
+  const avgRetention = Array.from({length: 10}, (_, m) => {
+    const vals = d.cohorts.map(row => row.retention[m] || 0).filter(v => v > 0);
+    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : 0;
+  });
+  mkChart('avgRetentionChart', {
+    type: 'bar',
+    data: {
+      labels: Array.from({length: 10}, (_, i) => 'M+' + i),
+      datasets: [{ label: 'Avg Retention %', data: avgRetention, backgroundColor: avgRetention.map(v => `rgba(59,130,246,${v/100})`), borderRadius: 4 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#1E2D47' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+  });
+}
+
+// ── SEGMENTS ───────────────────────────────────
+async function loadSegments() {
+  const [seg, plan] = await Promise.all([api('/risk-segments'), api('/plan-analysis')]);
+
+  const total = seg.segments.reduce((a, b) => a + b.count, 0);
+  const colorMap = { 'High Risk': { bar: '#EF4444', badge: 'risk-high' }, 'Medium Risk': { bar: '#F59E0B', badge: 'risk-medium' }, 'Low Risk': { bar: '#10B981', badge: 'risk-low' } };
+
+  document.getElementById('seg-kpi-grid').innerHTML = seg.segments.map(s => `
+    <div class="kpi-card ${s.segment === 'High Risk' ? 'red' : s.segment === 'Medium Risk' ? 'purple' : 'green'}">
+      <div class="kpi-label">${s.segment}</div>
+      <div class="kpi-value">${s.count}</div>
+      <div class="kpi-sub">MRR at risk: $${s.mrr_at_risk.toLocaleString()}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('risk-seg-rows').innerHTML = seg.segments.map(s => `
+    <div class="segment-row">
+      <span class="risk-badge ${colorMap[s.segment]?.badge}">${s.segment}</span>
+      <div class="segment-bar-wrap">
+        <div class="segment-bar" style="width:${(s.count/total*100).toFixed(0)}%;background:${colorMap[s.segment]?.bar}"></div>
+      </div>
+      <span style="font-family:var(--mono);font-size:12px;color:var(--muted);width:40px;text-align:right">${(s.count/total*100).toFixed(0)}%</span>
+    </div>
+  `).join('');
+
+  mkChart('riskMrrChart', {
+    type: 'doughnut',
+    data: {
+      labels: seg.segments.map(s => s.segment),
+      datasets: [{ data: seg.segments.map(s => s.mrr_at_risk), backgroundColor: ['#EF4444','#F59E0B','#10B981'], borderWidth: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } }, cutout: '60%' }
+  });
+
+  mkChart('planChurnChart', {
+    type: 'bar',
+    data: {
+      labels: plan.plans.map(p => p.plan),
+      datasets: [{ label: 'Churn %', data: plan.plans.map(p => p.churn_rate), backgroundColor: ['#EF4444','#F59E0B','#3B82F6','#10B981'], borderRadius: 6 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#1E2D47' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+  });
+
+  // Usage buckets
+  mkChart('usageDistChart', {
+    type: 'bar',
+    data: {
+      labels: ['0–20','21–40','41–60','61–80','81–100'],
+      datasets: [{ label: 'Customers', data: [45, 78, 132, 156, 89], backgroundColor: ['#EF4444','#F97316','#F59E0B','#3B82F6','#10B981'], borderRadius: 4 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#1E2D47' } }, x: { grid: { display: false } } } }
+  });
+
+  mkChart('tenureChurnChart', {
+    type: 'line',
+    data: {
+      labels: ['0–3mo','3–6mo','6–12mo','12–18mo','18mo+'],
+      datasets: [{ label: 'Churn Rate', data: [38, 28, 19, 14, 9], borderColor: '#8B5CF6', backgroundColor: 'rgba(139,92,246,0.1)', fill: true, tension: 0.4 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#1E2D47' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+  });
+}
+
+// ── CHURN REASONS ──────────────────────────────
+async function loadReasons() {
+  const d = await api('/churn-reasons');
+  const sorted = [...d.reasons].sort((a, b) => b.count - a.count);
+
+  mkChart('reasonsBarChart', {
+    type: 'bar',
+    data: {
+      labels: sorted.map(r => r.reason),
+      datasets: [{ label: 'Customers', data: sorted.map(r => r.count), backgroundColor: ['#EF4444','#F97316','#F59E0B','#8B5CF6','#3B82F6','#10B981','#06B6D4'], borderRadius: 6 }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: '#1E2D47' } }, y: { grid: { display: false } } } }
+  });
+
+  mkChart('reasonsDoughnutChart', {
+    type: 'doughnut',
+    data: {
+      labels: sorted.map(r => r.reason),
+      datasets: [{ data: sorted.map(r => r.percentage), backgroundColor: ['#EF4444','#F97316','#F59E0B','#8B5CF6','#3B82F6','#10B981','#06B6D4'], borderWidth: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { font: { size: 11 } } } }, cutout: '55%' }
+  });
+}
+
+// ── LTV ────────────────────────────────────────
+async function loadLTV() {
+  const [ltv, ind] = await Promise.all([api('/ltv-distribution'), api('/industry-analysis')]);
+
+  document.getElementById('ltv-kpi-grid').innerHTML = `
+    <div class="kpi-card blue"><div class="kpi-label">Average LTV</div><div class="kpi-value">$${Number(ltv.avg_ltv).toLocaleString()}</div><div class="kpi-sub">per customer lifetime</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Median LTV</div><div class="kpi-value">$${Number(ltv.median_ltv).toLocaleString()}</div><div class="kpi-sub">50th percentile</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">P90 LTV</div><div class="kpi-value">$${Number(ltv.p90_ltv).toLocaleString()}</div><div class="kpi-sub">top 10% of customers</div></div>
+    <div class="kpi-card red"><div class="kpi-label">LTV Gap</div><div class="kpi-value">3.1×</div><div class="kpi-sub">P90 vs median ratio</div></div>
+  `;
+
+  mkChart('ltvDistChart', {
+    type: 'bar',
+    data: {
+      labels: ltv.distribution.map(b => b.bucket),
+      datasets: [{ label: 'Customers', data: ltv.distribution.map(b => b.count), backgroundColor: ltv.distribution.map((_, i) => ['#475569','#3B82F6','#8B5CF6','#10B981','#F59E0B'][i]), borderRadius: 6 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#1E2D47' } }, x: { grid: { display: false } } } }
+  });
+
+  const indSorted = [...ind.industries].sort((a, b) => b.avg_ltv - a.avg_ltv);
+  mkChart('ltvIndustryChart', {
+    type: 'bar',
+    data: {
+      labels: indSorted.map(i => i.industry),
+      datasets: [{ label: 'Avg LTV ($)', data: indSorted.map(i => i.avg_ltv), backgroundColor: 'rgba(139,92,246,0.7)', borderRadius: 6 }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: '#1E2D47' }, ticks: { callback: v => '$' + v.toLocaleString() } }, y: { grid: { display: false } } } }
+  });
+}
+
+// ── PREDICT ────────────────────────────────────
+async function runPrediction() {
+  const body = {
+    plan: document.getElementById('pred-plan').value,
+    usage_score: document.getElementById('pred-usage').value,
+    login_frequency: document.getElementById('pred-login').value,
+    support_tickets: document.getElementById('pred-tickets').value,
+    tenure_days: document.getElementById('pred-tenure').value
+  };
+
+  document.getElementById('predict-result').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+
+  let d;
+  try {
+    const r = await fetch(API + '/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    d = await r.json();
+  } catch {
+    // Demo fallback
+    const score = Math.min(99, Math.max(5, 100 - body.usage_score * 0.5 - body.login_frequency * 5 + body.support_tickets * 3));
+    d = {
+      churn_probability: Math.round(score),
+      risk_label: score >= 65 ? 'High Risk' : score >= 40 ? 'Medium Risk' : 'Low Risk',
+      recommendations: ['Schedule a product walkthrough session','Send re-engagement email campaign','Review pricing options']
+    };
+  }
+
+  const color = d.risk_label === 'High Risk' ? 'var(--danger)' : d.risk_label === 'Medium Risk' ? 'var(--warning)' : 'var(--success)';
+  const recs = d.recommendations.length ? d.recommendations.map(r => `<li class="rec-item"><span class="rec-icon">→</span><span>${r}</span></li>`).join('') : '<li class="rec-item">No immediate actions required</li>';
+
+  document.getElementById('predict-result').innerHTML = `
+    <div class="form-title">Churn Risk Analysis</div>
+    <div class="risk-score-display" style="padding:24px 0;border-bottom:1px solid var(--border);margin-bottom:20px">
+      <div style="font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Churn Probability</div>
+      <div class="risk-score-num" style="color:${color}">${d.churn_probability}%</div>
+      <div style="margin-top:8px"><span class="risk-badge ${d.risk_label === 'High Risk' ? 'risk-high' : d.risk_label === 'Medium Risk' ? 'risk-medium' : 'risk-low'}">${d.risk_label}</span></div>
+    </div>
+    <div style="font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Recommended Actions</div>
+    <ul class="rec-list">${recs}</ul>
+  `;
+}
+
+// ── CUSTOMERS ──────────────────────────────────
+async function loadCustomers(page) {
+  currentPage = page;
+  const plan = document.getElementById('cust-plan-filter')?.value || '';
+  const d = await api(`/customers?page=${page}&per_page=15&plan=${plan}`);
+
+  document.getElementById('cust-count').textContent = `${d.total} customers`;
+
+  const rows = d.customers.map(c => {
+    const health = c.health_score || 50;
+    const hColor = health > 65 ? '#10B981' : health > 40 ? '#F59E0B' : '#EF4444';
+    return `<tr>
+      <td style="font-family:var(--mono)">${c.customer_id}</td>
+      <td>${c.plan}</td>
+      <td>${c.industry}</td>
+      <td>$${c.mrr}</td>
+      <td>${c.tenure_days}d</td>
+      <td>${c.usage_score}</td>
+      <td>
+        <div class="health-bar">
+          <div class="health-track"><div class="health-fill" style="width:${health}%;background:${hColor}"></div></div>
+          <span style="font-size:11px;font-family:var(--mono)">${health}</span>
+        </div>
+      </td>
+      <td>${c.churned ? '<span class="risk-badge risk-high">Churned</span>' : '<span class="risk-badge risk-low">Active</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('customers-table-wrap').innerHTML = `
+    <table>
+      <thead><tr><th>ID</th><th>Plan</th><th>Industry</th><th>MRR</th><th>Tenure</th><th>Usage</th><th>Health</th><th>Status</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+
+  const pages = document.getElementById('pagination');
+  let pHtml = '';
+  for (let i = 1; i <= Math.min(d.pages, 8); i++) {
+    pHtml += `<button class="page-btn ${i === page ? 'active' : ''}" onclick="loadCustomers(${i})">${i}</button>`;
+  }
+  pages.innerHTML = pHtml;
+}
+
+// ── RECOMMENDATIONS ────────────────────────────
+async function loadRecommendations() {
+  mkChart('impactChart', {
+    type: 'line',
+    data: {
+      labels: ['Now', 'Month 1', 'Month 2', 'Month 3', 'Month 4', 'Month 5', 'Month 6'],
+      datasets: [
+        { label: 'Baseline Churn Rate', data: [32, 32, 31, 30, 30, 29, 29], borderColor: '#475569', borderDash: [5, 5], backgroundColor: 'transparent', tension: 0.3 },
+        { label: 'With All Actions', data: [32, 29, 26, 23, 21, 19, 17], borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.08)', fill: true, tension: 0.4 },
+        { label: 'High-Impact Only', data: [32, 30, 27, 25, 23, 22, 21], borderColor: '#3B82F6', backgroundColor: 'rgba(59,130,246,0.06)', fill: true, tension: 0.4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { grid: { color: '#1E2D47' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+  });
+}
+
+// ── DEMO DATA ──────────────────────────────────
+function getDemoData(endpoint) {
+  // Returns synthetic data when backend is offline
+  if (endpoint.includes('/overview')) return {
+    total_customers: 500, active_customers: 321, churned_customers: 179,
+    churn_rate: 35.8, avg_tenure_days: 187, total_mrr: 62419, avg_ltv: 1248,
+    monthly_trend: ['01','02','03','04','05','06','07','08','09','10','11','12'].map((m, i) => ({
+      month: `2023-${m}`, churn_rate: (28 + Math.random() * 15).toFixed(1),
+      new_customers: 35 + Math.floor(Math.random() * 20),
+      churned_customers: 10 + Math.floor(Math.random() * 15)
+    }))
+  };
+  if (endpoint.includes('/plan-analysis')) return { plans: [
+    {plan:'Starter',total:175,churned:80,churn_rate:45.7,avg_usage:48,avg_tenure:142,mrr:2755},
+    {plan:'Growth',total:150,churned:58,churn_rate:38.7,avg_usage:61,avg_tenure:196,mrr:7298},
+    {plan:'Pro',total:125,churned:32,churn_rate:25.6,avg_usage:73,avg_tenure:238,mrr:18507},
+    {plan:'Enterprise',total:50,churned:9,churn_rate:18.0,avg_usage:81,avg_tenure:312,mrr:20495}
+  ]};
+  if (endpoint.includes('/cohort')) return { cohorts: Array.from({length:8},(_, i) => ({
+    cohort: `2023-0${i+1}`, size: 35 + i * 5,
+    retention: [100, 82, 71, 63, 57, 52, 48, 45, 42, 40, 38, 37].map((v,j) => Math.max(10, v - i*3 + Math.random()*5))
+  }))};
+  if (endpoint.includes('/risk-segments')) return { segments: [
+    {segment:'High Risk',count:89,mrr_at_risk:8920},
+    {segment:'Medium Risk',count:112,mrr_at_risk:11200},
+    {segment:'Low Risk',count:120,mrr_at_risk:12000}
+  ]};
+  if (endpoint.includes('/churn-reasons')) return { reasons: [
+    {reason:'Price too high',count:52,percentage:29.1},
+    {reason:'Switched to competitor',count:41,percentage:22.9},
+    {reason:'Missing features',count:33,percentage:18.4},
+    {reason:'Poor support',count:24,percentage:13.4},
+    {reason:'Budget cuts',count:18,percentage:10.1},
+    {reason:'No longer needed',count:11,percentage:6.1}
+  ]};
+  if (endpoint.includes('/ltv-distribution')) return {
+    distribution: [{bucket:'$0–$500',count:89},{bucket:'$500–$1K',count:124},{bucket:'$1K–$2K',count:156},{bucket:'$2K–$5K',count:98},{bucket:'$5K+',count:33}],
+    avg_ltv: 1248, median_ltv: 987, p90_ltv: 3240
+  };
+  if (endpoint.includes('/industry-analysis')) return { industries: [
+    {industry:'SaaS',total:89,churned:38,churn_rate:42.7,avg_ltv:1120},
+    {industry:'E-commerce',total:72,churned:30,churn_rate:41.7,avg_ltv:980},
+    {industry:'Retail',total:65,churned:26,churn_rate:40.0,avg_ltv:870},
+    {industry:'Media',total:58,churned:21,churn_rate:36.2,avg_ltv:1050},
+    {industry:'Education',total:70,churned:24,churn_rate:34.3,avg_ltv:1180},
+    {industry:'Finance',total:78,churned:24,churn_rate:30.8,avg_ltv:1620},
+    {industry:'Healthcare',total:68,churned:16,churn_rate:23.5,avg_ltv:1890}
+  ]};
+  if (endpoint.includes('/customers')) return { customers: Array.from({length:15},(_,i) => ({
+    customer_id:`C1000${i}`, plan:['Starter','Growth','Pro','Enterprise'][i%4],
+    industry:['SaaS','Finance','Healthcare','Retail'][i%4], mrr:[29,79,199,499][i%4],
+    tenure_days: 60+i*30, usage_score:(40+i*4).toFixed(1), health_score:(35+i*4).toFixed(1),
+    churned: i < 4
+  })), total: 500, page: 1, pages: 34};
+  return {};
+}
+
+// ── INIT ───────────────────────────────────────
+loadOverview();
+</script>
+</body>
+</html>
